@@ -27,7 +27,7 @@ Files on the PS5, still under the old name so that your sliders stay: `/data/bod
 
 ## Tested
 
-Version 3 ran on a console, also together with the mod pack. Not yet confirmed on a console: the menu in the game, new in 4. It was tested with the real GTA Shortcuts code in a made-up game, against this program.
+Confirmed on a PS5 (PPSA38500, 01.003.001, firmware 14.42), also together with other mods: the sliders, the presets, reapplying, and the menu in the game.
 
 ## New in 5
 
