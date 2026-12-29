@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GTA Sliders</title>
+<link rel="icon" href="data:,">
+<style>
+:root { color-scheme: light dark; --bg: #f3f6f7; --card: #fff; --ink: #14212a; --soft: #566771; --line: #d2dce1; --go: #0b6e7f; --on: #fff; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0f171c; --card: #18232a; --ink: #edf3f5; --soft: #9db0ba; --line: #2e3e47; --go: #5fc9da; --on: #0f171c; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, sans-serif; }
+main { max-width: 640px; margin: 0 auto; padding: 16px 16px 48px; }
+h1 { font-size: 20px; margin: 0 0 10px; }
+h2 { font-size: 17px; margin: 0; }
+#now { position: sticky; top: 0; z-index: 1; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+#say { margin: 0 0 10px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+button, select, input { font: inherit; color: inherit; }
+button, select { min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); }
+button { cursor: pointer; }
+button.go { background: var(--go); border-color: var(--go); color: var(--on); font-weight: 650; }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
+.check { display: flex; gap: 10px; align-items: center; min-height: 44px; margin-top: 6px; }
+.check input { width: 20px; height: 20px; accent-color: var(--go); flex: none; }
+small { display: block; color: var(--soft); }
+.soft { color: var(--soft); margin: 6px 2px; }
+#who { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 18px 0 10px; }
+#who button[aria-pressed=true] { border: 2px solid var(--go); font-weight: 650; }
+#preset { flex: 1; min-width: 0; }
+section.group { margin-top: 22px; }
+.slider { padding: 10px 2px 6px; border-bottom: 1px solid var(--line); }
+.slider div { display: flex; align-items: center; gap: 8px; }
+.slider label { flex: 1; }
+.slider output { font-variant-numeric: tabular-nums; min-width: 56px; text-align: right; }
+.slider button { min-height: 36px; padding: 0 10px; color: var(--soft); }
+.slider input { width: 100%; height: 36px; margin: 0; accent-color: var(--go); touch-action: pan-y; }
+footer { margin-top: 28px; display: flex; gap: 16px; align-items: center; color: var(--soft); }
+a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+<h1>GTA Sliders</h1>
+<div id="now">
+<p id="say" aria-live="polite">Connecting to the PS5.</p>
+<div class="row"><button id="reapply" class="go">Reapply now</button><button id="own">Show own body</button></div>
+<label class="check"><input id="keep" type="checkbox"> <span>Reapply by itself after loading, switching or a scene</span></label>
+</div>
+<label class="check"><input id="menu" type="checkbox"> <span>Menu in the game <small id="menunote"></small></span></label>
+<div id="who"></div>
+<div class="row"><select id="preset" aria-label="Body preset"></select><button id="reset">Reset all</button></div>
+<p class="soft" id="about">0% is the character's own body. Changes show in the game right away.</p>
+<div id="list"></div>
+<footer><a href="/log">Log</a><button id="stop">Stop GTA Sliders</button></footer>
+</main>
+<script>
+const NAMES = ["Lucia", "Jason"], $ = id => document.getElementById(id);
+let info = null, state = null, who = -1, picked = false, stopped = false, sending = false, hold = 0, drawn = "";
+const waiting = new Map();                       // the newest place of each slider that still has to be sent
+function make(tag, text, set) { const e = document.createElement(tag); if (text) e.textContent = text; return Object.assign(e, set); }
+function percent(v) { return (v > 0 ? "+" : v < 0 ? "\u2212" : "") + Math.abs(v) + "%"; }
+async function post(path) {
+  const got = await (await fetch(path, {method: "POST", headers: {"X-Body-Sliders": "1"}})).json();
+  if (got.text) { $("say").textContent = got.text; hold = Date.now() + 5000; }
+  return got.ok;
+}
+async function flush() {                         // one at a time: a slider moves faster than it can be sent
+  if (sending) return;
+  sending = true;
+  try {
+    while (waiting.size) {
+      const [key, value] = waiting.entries().next().value;
+      waiting.delete(key);
+      await post("/set/" + key + "/" + value);
+    }
+  } catch (e) { waiting.clear(); $("say").textContent = "The PS5 did not answer. Try again."; hold = Date.now() + 5000; }
+  sending = false;
+}
+async function press(path) {
+  while (sending) await new Promise(r => setTimeout(r, 50));
+  sending = true;
+  let ok = false;
+  try { ok = await post(path); } catch (e) { $("say").textContent = "The PS5 did not answer. Try again."; hold = Date.now() + 5000; }
+  sending = false;
+  if (ok && path !== "/stop") { hold = 0; await new Promise(r => setTimeout(r, 150)); await look(); }
+  flush();
+  return ok;
+}
+function shows(k) { return state.have[who][k] !== 0; }
+function draw() {
+  const want = JSON.stringify([who, state.have[who]]);
+  if (want === drawn) return;
+  drawn = want;
+  $("who").replaceChildren(...NAMES.map((name, i) => {
+    const b = make("button", name);
+    b.setAttribute("aria-pressed", i === who);
+    b.onclick = () => { who = i; picked = true; draw(); fill(); };
+    return b;
+  }));
+  $("preset").replaceChildren(make("option", "Presets for " + NAMES[who], {value: ""}),
+    ...info.presets.map((p, n) => make("option", p.name, {value: n})).filter((o, n) => info.presets[n].who === who));
+  $("list").replaceChildren(...info.groups.map((title, g) => {
+    const part = make("section", "", {className: "group"});
+    part.append(make("h2", title));
+    info.controls.forEach((c, k) => {
+      if (c.group !== g || !shows(k)) return;
+      const box = make("div", "", {className: "slider"}), head = make("div"), at = make("output", "", {id: "o" + k});
+      const label = make("label", c.name, {htmlFor: "s" + k}), zero = make("button", "0");
+      const s = make("input", "", {id: "s" + k, type: "range", min: c.least, max: 150, step: 5});
+      const move = () => { at.textContent = percent(+s.value); s.setAttribute("aria-valuetext", percent(+s.value)); state.sliders[who][k] = +s.value; name_preset(); waiting.set(who + "/" + k, s.value); flush(); };
+      zero.setAttribute("aria-label", "Put " + c.name + " back to 0");
+      zero.onclick = () => { s.value = 0; move(); };
+      s.oninput = move;
+      head.append(label, at, zero);
+      box.append(head, s);
+      part.append(box);
+    });
+    return part;
+  }));
+}
+// The dropdown names the preset that the sliders are at. After a change by hand it is none.
+function name_preset() {
+  const at = info.presets.findIndex(p => p.who === who && p.sliders.every((v, k) => v === state.sliders[who][k]));
+  const want = at < 0 ? "" : String(at);
+  if ($("preset").value !== want) $("preset").value = want;   // not while it is open for nothing
+  $("about").textContent = at < 0 ? "0% is the character's own body. Changes show in the game right away." : info.presets[at].about;
+}
+function fill() {
+  name_preset();
+  info.controls.forEach((c, k) => {
+    const s = $("s" + k);
+    if (!s || waiting.has(who + "/" + k)) return;
+    s.value = state.sliders[who][k];
+    $("o" + k).textContent = percent(+s.value);
+    s.setAttribute("aria-valuetext", percent(+s.value));
+  });
+}
+$("reapply").onclick = () => press("/reapply");
+$("own").onclick = () => press("/own");
+$("keep").onchange = () => press("/keep/" + ($("keep").checked ? "on" : "off"));
+$("menu").onchange = () => press("/menu/" + ($("menu").checked ? "on" : "off"));
+$("reset").onclick = () => press("/reset/" + who);
+$("preset").onchange = () => {
+  const n = $("preset").value;
+  if (n === "") { name_preset(); return; }       // the title is no preset: Reset all is for that
+  press("/preset/" + who + "/" + n);
+};
+$("stop").onclick = async () => { if (await press("/stop")) { stopped = true; document.querySelectorAll("button, input, select").forEach(e => e.disabled = true); } };
+async function look() {
+  if (stopped || sending) return;
+  try {
+    if (!info) {
+      const got = await (await fetch("/controls")).json();
+      info = got;
+    }
+    const got = await (await fetch("/state")).json();
+    if (sending || waiting.size) return;         // a slider moved meanwhile: this is older
+    state = got;
+    if (who < 0 || !picked && state.who >= 0) who = Math.max(state.who, 0);
+    if (Date.now() > hold) $("say").textContent = state.text;
+    $("keep").checked = state.keep;
+    $("own").disabled = !state.on;
+    $("menu").checked = state.menu;
+    $("menunote").textContent = !state.menu ? "R1 + D-pad down opens it. Needs GTA Shortcuts 1.2." : state.menuThere ? "Ready: press R1 + D-pad down in the game." : "Waiting for GTA Shortcuts 1.2, which goes into the game last.";
+    draw();
+    fill();
+  } catch (e) { $("say").textContent = "The PS5 does not answer. Is GTA Sliders still running?"; }
+}
+async function loop() { await look(); if (!stopped) setTimeout(loop, 1500); }
+loop();
+</script>
+</body>
+</html>
