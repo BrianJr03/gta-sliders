@@ -6,7 +6,7 @@ Sliders for the bodies of Lucia and Jason, on a web page you open on your phone 
 
 1. Make a manual save. For the first run, leave other mods off.
 2. Start GTA VI and load your save.
-3. Launch `gta-sliders.elf` in Payload Manager. It needs to be launched again after each restart of the PS5; your sliders are remembered.
+3. Launch `GTA Sliders.elf` in Payload Manager. It needs to be launched again after each restart of the PS5; your sliders are remembered.
 4. Open the address from the notification: `http://YOUR_PS5_IP:9897`.
 
 - **Reapply by itself** (on at first): puts your sliders back after a load, a switch between Lucia and Jason, or a scene.
