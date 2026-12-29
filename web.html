@@ -29,6 +29,9 @@ small { display: block; color: var(--soft); }
 #who { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 18px 0 10px; }
 #who button[aria-pressed=true] { border: 2px solid var(--go); font-weight: 650; }
 #preset { flex: 1; min-width: 0; }
+#mine { margin-top: 8px; }
+#name { flex: 1; min-width: 150px; min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); }
+[hidden] { display: none !important; }
 section.group { margin-top: 22px; }
 .slider { padding: 10px 2px 6px; border-bottom: 1px solid var(--line); }
 .slider div { display: flex; align-items: center; gap: 8px; }
@@ -52,18 +55,20 @@ a { color: inherit; }
 <div id="who"></div>
 <div class="row"><select id="preset" aria-label="Body preset"></select><button id="reset">Reset all</button></div>
 <p class="soft" id="about">0% is the character's own body. Changes show in the game right away.</p>
+<div class="row" id="mine"><input id="name" type="text" maxlength="24" autocomplete="off" placeholder="Name your own preset" aria-label="Name your own preset"><button id="save">Save preset</button><button id="rename" hidden>Rename</button><button id="forget" hidden>Delete</button></div>
+<p class="soft">Saves the sliders as they are now, for this character only. A name you already used is replaced.</p>
 <div id="list"></div>
 <footer><a href="/log">Log</a><button id="stop">Stop GTA Sliders</button></footer>
 </main>
 <script>
 const NAMES = ["Lucia", "Jason"], $ = id => document.getElementById(id);
-let info = null, state = null, who = -1, picked = false, stopped = false, sending = false, hold = 0, drawn = "";
+let info = null, state = null, who = -1, picked = false, stopped = false, sending = false, hold = 0, drawn = "", chosen = -1, shown = -1, asked = false;
 const waiting = new Map();                       // the newest place of each slider that still has to be sent
 function make(tag, text, set) { const e = document.createElement(tag); if (text) e.textContent = text; return Object.assign(e, set); }
 function percent(v) { return (v > 0 ? "+" : v < 0 ? "\u2212" : "") + Math.abs(v) + "%"; }
 async function post(path) {
   const got = await (await fetch(path, {method: "POST", headers: {"X-Body-Sliders": "1"}})).json();
-  if (got.text) { $("say").textContent = got.text; hold = Date.now() + 5000; }
+  if (got.text) { $("say").textContent = got.text; hold = Date.now() + 5000; } else if (got.ok) hold = 0;
   return got.ok;
 }
 async function flush() {                         // one at a time: a slider moves faster than it can be sent
@@ -84,13 +89,15 @@ async function press(path) {
   let ok = false;
   try { ok = await post(path); } catch (e) { $("say").textContent = "The PS5 did not answer. Try again."; hold = Date.now() + 5000; }
   sending = false;
-  if (ok && path !== "/stop") { hold = 0; await new Promise(r => setTimeout(r, 150)); await look(); }
+  if (ok && path !== "/stop") { await new Promise(r => setTimeout(r, 150)); await look(); }
   flush();
   return ok;
 }
 function shows(k) { return state.have[who][k] !== 0; }
+function mine() { return state.own.filter(p => p.who === who); }
+function built() { return info.presets.map((p, id) => ({...p, id})).filter(p => p.who === who); }
 function draw() {
-  const want = JSON.stringify([who, state.have[who]]);
+  const want = JSON.stringify([who, state.have[who], mine().map(p => [p.id, p.name])]);
   if (want === drawn) return;
   drawn = want;
   $("who").replaceChildren(...NAMES.map((name, i) => {
@@ -100,7 +107,11 @@ function draw() {
     return b;
   }));
   $("preset").replaceChildren(make("option", "Presets for " + NAMES[who], {value: ""}),
-    ...info.presets.map((p, n) => make("option", p.name, {value: n})).filter((o, n) => info.presets[n].who === who));
+    ...[["Your presets", mine()], ["Built in", built()]].filter(([, some]) => some.length).map(([label, some]) => {
+      const part = make("optgroup", "", {label});
+      part.append(...some.map(p => make("option", p.name, {value: p.id})));
+      return part;
+    }));
   $("list").replaceChildren(...info.groups.map((title, g) => {
     const part = make("section", "", {className: "group"});
     part.append(make("h2", title));
@@ -122,11 +133,23 @@ function draw() {
 }
 // The dropdown names the preset that the sliders are at. After a change by hand it is none.
 function name_preset() {
-  const at = info.presets.findIndex(p => p.who === who && p.sliders.every((v, k) => v === state.sliders[who][k]));
-  const want = at < 0 ? "" : String(at);
+  const same = p => p.sliders.every((v, k) => v === state.sliders[who][k]);
+  const own = mine().filter(same), at = own.find(p => p.id === chosen) || own[0] || built().find(same);
+  const want = at ? String(at.id) : "";
   if ($("preset").value !== want) $("preset").value = want;   // not while it is open for nothing
-  $("about").textContent = at < 0 ? "0% is the character's own body. Changes show in the game right away." : info.presets[at].about;
+  $("about").textContent = !at ? "0% is the character's own body. Changes show in the game right away." : at.about || "Your own preset for " + NAMES[who] + ".";
+  const id = own.length ? at.id : -1;
+  if (id !== shown) { shown = id; sure(false); }
+  $("rename").hidden = $("forget").hidden = id < 0;
+  name_buttons();
 }
+function name_buttons() {
+  const name = $("name").value.trim().toLowerCase();
+  $("save").textContent = name && mine().some(p => p.name.toLowerCase() === name) ? "Replace preset" : "Save preset";
+  $("save").disabled = state.sliders[who].every(v => v === 0);
+  $("rename").disabled = !name;
+}
+function sure(on) { asked = on; $("forget").textContent = on ? "Press again to delete" : "Delete"; }
 function fill() {
   name_preset();
   info.controls.forEach((c, k) => {
@@ -145,7 +168,24 @@ $("reset").onclick = () => press("/reset/" + who);
 $("preset").onchange = () => {
   const n = $("preset").value;
   if (n === "") { name_preset(); return; }       // the title is no preset: Reset all is for that
+  chosen = +n;
   press("/preset/" + who + "/" + n);
+};
+$("name").oninput = name_buttons;
+$("name").onkeydown = e => { if (e.key === "Enter" && !$("save").disabled) $("save").click(); };
+async function named(path) {                     // what the PS5 says about it stays for a moment
+  const name = encodeURIComponent($("name").value.trim());
+  if (!await press(path + "/" + name)) return false;
+  $("name").value = "";
+  name_buttons();
+  return true;
+}
+$("save").onclick = () => named("/save/" + who);
+$("rename").onclick = () => named("/rename/" + who + "/" + shown);
+$("forget").onclick = () => {
+  if (!asked) { sure(true); setTimeout(() => sure(false), 4000); return; }
+  sure(false);
+  press("/forget/" + who + "/" + shown);
 };
 $("stop").onclick = async () => { if (await press("/stop")) { stopped = true; document.querySelectorAll("button, input, select").forEach(e => e.disabled = true); } };
 async function look() {
@@ -163,7 +203,7 @@ async function look() {
     $("keep").checked = state.keep;
     $("own").disabled = !state.on;
     $("menu").checked = state.menu;
-    $("menunote").textContent = !state.menu ? "R1 + D-pad down opens it. Needs GTA Shortcuts 1.2." : state.menuThere ? "Ready: press R1 + D-pad down in the game." : "Waiting for GTA Shortcuts 1.2, which goes into the game last.";
+    $("menunote").textContent = !state.menu ? "R1 + D-pad down opens it. Needs GTA Shortcuts 1.2 or newer." : state.menuThere ? "Ready: press R1 + D-pad down in the game." : "Waiting for GTA Shortcuts, which goes into the game last.";
     draw();
     fill();
   } catch (e) { $("say").textContent = "The PS5 does not answer. Is GTA Sliders still running?"; }

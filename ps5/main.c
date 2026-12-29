@@ -29,16 +29,20 @@
 
 #include "body.h"
 #include "platform.h"
+#include "presets.h"
 #include "text.h"
 #include "web.h"
 
-#define VERSION "5"
+#define VERSION "6"
 #define DIR "/data/body-sliders" /* the old name, so that nobody loses their sliders */
 #define LOG_PATH DIR "/log.txt"
 #define OLD_LOG_PATH DIR "/log-before.txt"
 #define SETTINGS_PATH DIR "/settings.txt"
 #define SETTINGS_NEW DIR "/settings.new"
 #define SETTINGS_BAD DIR "/settings-damaged.txt"
+#define PRESETS_PATH DIR "/presets.txt"
+#define PRESETS_NEW DIR "/presets.new"
+#define PRESETS_BAD DIR "/presets-damaged.txt"
 #define MENU_MARK DIR "/menu-on"
 #define PORT 9897
 #define TAKEOVER_MS 10000
@@ -112,21 +116,21 @@ clock_ms(void) {
   return (uint64_t)now.tv_sec * 1000u + (uint64_t)now.tv_nsec / 1000000u;
 }
 
-int
-settings_write(const char *text, size_t len) {
-  int f = open(SETTINGS_NEW, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+static int
+write_file(const char *path, const char *fresh, const char *text, size_t len) {
+  int f = open(fresh, O_WRONLY | O_CREAT | O_TRUNC, 0666);
   if (f < 0) {
     return -1;
   }
   int bad = write(f, text, len) != (ssize_t)len;
   bad |= fsync(f) != 0;
   bad |= close(f) != 0;
-  return bad || rename(SETTINGS_NEW, SETTINGS_PATH) != 0 ? -1 : 0;
+  return bad || rename(fresh, path) != 0 ? -1 : 0;
 }
 
-long
-settings_read(char *text, size_t cap) {
-  FILE *f = fopen(SETTINGS_PATH, "r");
+static long
+read_file(const char *path, char *text, size_t cap) {
+  FILE *f = fopen(path, "r");
   if (!f) {
     return -1;
   }
@@ -135,9 +139,34 @@ settings_read(char *text, size_t cap) {
   return (long)n;
 }
 
+int
+settings_write(const char *text, size_t len) {
+  return write_file(SETTINGS_PATH, SETTINGS_NEW, text, len);
+}
+
+long
+settings_read(char *text, size_t cap) {
+  return read_file(SETTINGS_PATH, text, cap);
+}
+
 void
 settings_set_aside(void) {
   rename(SETTINGS_PATH, SETTINGS_BAD);
+}
+
+int
+presets_write(const char *text, size_t len) {
+  return write_file(PRESETS_PATH, PRESETS_NEW, text, len);
+}
+
+long
+presets_read(char *text, size_t cap) {
+  return read_file(PRESETS_PATH, text, cap);
+}
+
+void
+presets_set_aside(void) {
+  rename(PRESETS_PATH, PRESETS_BAD);
 }
 
 static const char *
@@ -383,6 +412,7 @@ main(void) {
   g_log = fopen(LOG_PATH, "w");
   log_text("GTA Sliders " VERSION ", firmware %#x", kernel_get_fw_version());
   body_load();
+  presets_load();
   menu_mark(g_settings.menu);
   if (find_game() <= 0) {
     notify("GTA Sliders is waiting for GTA VI. Start it and load your save.");

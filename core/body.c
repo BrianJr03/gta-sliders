@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "platform.h"
+#include "presets.h"
 #include "text.h"
 
 #define BODY_TYPE 0x2DEEFADDu
@@ -615,11 +616,12 @@ body_set(int who, int control, int percent) {
 
 int
 body_preset(int who, int preset) {
-  if (!known(who) || preset < 0 || preset >= PRESET_COUNT || PRESETS[preset].who != who) {
+  const OwnPreset *own = presets_find(who, preset);
+  if (!known(who) || (!own && (preset < 0 || preset >= PRESET_COUNT || PRESETS[preset].who != who))) {
     return -1;
   }
   for (int k = 0; k < CONTROL_COUNT; k++) {
-    g_settings.set[who][k].slider = PRESETS[preset].slider[k];
+    g_settings.set[who][k].slider = own ? own->slider[k] : PRESETS[preset].slider[k];
   }
   use(who);
   return 0;

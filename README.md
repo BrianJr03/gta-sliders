@@ -1,4 +1,4 @@
-# GTA Sliders 5, for GTA VI 01.003.001 on PS5 (PPSA38500)
+# GTA Sliders 6, for GTA VI 01.003.001 on PS5 (PPSA38500)
 
 Sliders for the bodies of Lucia and Jason, on a web page you open on your phone or computer. Changes show in the game right away. Each of the two keeps their own settings, also after a restart. Clothes stay on.
 
@@ -13,6 +13,7 @@ Sliders for the bodies of Lucia and Jason, on a web page you open on your phone 
 - **Reapply now**: puts them back once, for when the first is off.
 - **Show own body**: the character's own body, with your sliders kept.
 - **Presets**: 14 for Lucia and 12 for Jason. Each of the two only gets their own.
+- **Your own presets**: move the sliders, type a name and press Save preset. Up to 12 for each of the two. They stand in the dropdown above the built-in ones, where you can also rename and delete them. With GTA Shortcuts 1.3 the menu in the game has them too, and can save new ones.
 - **Menu in the game** (off at first): R1, then D-pad down, opens a menu with the same presets and sliders. [GTA Shortcuts 1.2](https://github.com/BrianJr03/gta-shortcuts/releases) draws it, so that has to be in the game too.
 - **Reset all**: all sliders of this character to 0, and the own body back.
 - **Stop GTA Sliders**: ends the program. What is on the body stays until the game makes the body anew. To go back first, press Show own body.
@@ -23,11 +24,15 @@ It hooks nothing and changes no code of the game. It writes only the body values
 
 Lucia has 34 of the 36 known controls; the other two (Cleavage and Biceps) don't show for her. Values stay between -0.5 and 1.5, as in Kerosene.
 
-Files on the PS5, still under the old name so that your sliders stay: `/data/body-sliders/settings.txt`, `log.txt` and `log-before.txt`. The log is also at the bottom of the page.
+Files on the PS5, still under the old name so that your sliders stay: `/data/body-sliders/settings.txt`, `presets.txt` with your own presets, `log.txt` and `log-before.txt`. The log is also at the bottom of the page.
 
 ## Tested
 
-Confirmed on a PS5 (PPSA38500, 01.003.001, firmware 14.42), also together with other mods: the sliders, the presets, reapplying, and the menu in the game.
+Confirmed on a PS5 (PPSA38500, 01.003.001, firmware 14.42), also together with other mods: the sliders, the presets, reapplying, and the menu in the game. Not yet confirmed: your own presets, new in 6.
+
+## New in 6
+
+Presets of your own, for Lucia and Jason apart.
 
 ## New in 5
 

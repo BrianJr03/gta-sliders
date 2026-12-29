@@ -15,6 +15,10 @@ int settings_write(const char *text, size_t len);
 long settings_read(char *text, size_t cap);
 /* The file could not be understood: it is kept under another name. */
 void settings_set_aside(void);
-/* GTA Shortcuts looks for this: its menu for the sliders is on. */
+/* The same for the file with the person's own presets. */
+int presets_write(const char *text, size_t len);
+long presets_read(char *text, size_t cap);
+void presets_set_aside(void);
+/* GTA Shortcuts before 1.2.2 looks for this: its menu for the sliders is on. */
 void menu_mark(int on);
 #endif

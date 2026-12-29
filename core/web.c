@@ -13,6 +13,7 @@
 
 #include "body.h"
 #include "platform.h"
+#include "presets.h"
 #include "text.h"
 
 #define REQUEST_CAP 4096
@@ -132,6 +133,17 @@ answer_menu(int s, const WebState *state) {
     }
     text_add(g_body, cap, "\n");
   }
+  /* Kinds of lines that GTA Shortcuts before 1.3 skips. */
+  text_add(g_body, cap, "own-most\t%d\n", OWN_MOST);
+  for (int w = 0; w < WHO_COUNT; w++) {
+    for (int i = 0; i < g_own_count[w]; i++) {
+      text_add(g_body, cap, "own\t%d\t%d\t%s\t", w, g_own[w][i].id, g_own[w][i].name);
+      for (int k = 0; k < CONTROL_COUNT; k++) {
+        text_add(g_body, cap, "%s%d", k ? " " : "", g_own[w][i].slider[k]);
+      }
+      text_add(g_body, cap, "\n");
+    }
+  }
   for (int w = 0; w < WHO_COUNT; w++) {
     text_add(g_body, cap, "sliders\t%d\t", w);
     for (int k = 0; k < CONTROL_COUNT; k++) {
@@ -166,7 +178,19 @@ answer_state(int s, const WebState *state) {
       text_add(g_body, cap, "%s%d", k ? "," : w ? "],[" : "[", g_settings.set[w][k].have);
     }
   }
-  text_add(g_body, cap, "]]}");
+  text_add(g_body, cap, "]],\"own\":[");
+  for (int w = 0, some = 0; w < WHO_COUNT; w++) {
+    for (int i = 0; i < g_own_count[w]; i++, some = 1) {
+      text_add(g_body, cap, "%s{\"who\":%d,\"id\":%d,\"name\":", some ? "," : "", w, g_own[w][i].id);
+      add_string(g_body, cap, g_own[w][i].name);
+      text_add(g_body, cap, ",\"sliders\":[");
+      for (int k = 0; k < CONTROL_COUNT; k++) {
+        text_add(g_body, cap, "%s%d", k ? "," : "", g_own[w][i].slider[k]);
+      }
+      text_add(g_body, cap, "]}");
+    }
+  }
+  text_add(g_body, cap, "]}");
   answer(s, "200 OK", "application/json", g_body, strlen(g_body));
 }
 
@@ -179,10 +203,34 @@ answer_result(int s, int bad, const char *text) {
   answer(s, "200 OK", "application/json", g_body, strlen(g_body));
 }
 
+/* The last part of an address, with its %XX. 0, or -1 when it is none or too long. */
+static int
+decode(const char *in, char *out, size_t cap) {
+  size_t n = 0;
+  for (; *in; in++) {
+    char c = *in;
+    if (c == '%') {
+      char two[3] = {in[1], in[1] ? in[2] : 0, 0};
+      if (strspn(two, "0123456789abcdefABCDEF") != 2) {
+        return -1;
+      }
+      c = (char)strtol(two, NULL, 16);
+      in += 2;
+    }
+    if (!c || n + 1 >= cap) {
+      return -1;
+    }
+    out[n++] = c;
+  }
+  out[n] = 0;
+  return 0;
+}
+
 /* Does what a button or slider asks for. 0 with *said, 1 when it can't be done, -1 when there is no such button. */
 static int
 act(const char *path, const WebState *state, const char **said) {
   int who, what, percent, end = 0;
+  char name[128];
   *said = "";
   if (sscanf(path, "/set/%d/%d/%d%n", &who, &what, &percent, &end) == 3 && !path[end]) {
     if (body_set(who, what, percent) == 0) {
@@ -197,6 +245,17 @@ act(const char *path, const WebState *state, const char **said) {
     }
     *said = "There is no such preset.";
     return 1;
+  }
+  if (sscanf(path, "/save/%d/%n", &who, &end) == 1 && end) {
+    return decode(path + end, name, sizeof(name)) == 0 ? presets_save(who, name, said) : -1;
+  }
+  end = 0;
+  if (sscanf(path, "/rename/%d/%d/%n", &who, &what, &end) == 2 && end) {
+    return decode(path + end, name, sizeof(name)) == 0 ? presets_rename(who, what, name, said) : -1;
+  }
+  end = 0;
+  if (sscanf(path, "/forget/%d/%d%n", &who, &what, &end) == 2 && end && !path[end]) {
+    return presets_forget(who, what, said);
   }
   if (strcmp(path, "/reset/0") == 0 || strcmp(path, "/reset/1") == 0) {
     body_reset(path[7] - '0');

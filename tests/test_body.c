@@ -12,6 +12,7 @@
 
 #include "body.h"
 #include "platform.h"
+#include "presets.h"
 #include "web.h"
 
 #define BODY_TYPE 0x2DEEFADDu
@@ -70,6 +71,12 @@ void log_text(const char *fmt, ...) {
 }
 int settings_write(const char *t, size_t n) { if (g_disk_full) return -1; assert(n < sizeof(g_file)); memcpy(g_file, t, n); g_file_len = (long)n; return 0; }
 long settings_read(char *t, size_t cap) { if (g_file_len < 0) return -1; assert((size_t)g_file_len <= cap); memcpy(t, g_file, (size_t)g_file_len); return g_file_len; }
+static char g_presets[20000];
+static long g_presets_len = -1;
+static int g_presets_aside;
+int presets_write(const char *t, size_t n) { if (g_disk_full) return -1; assert(n < sizeof(g_presets)); memcpy(g_presets, t, n); g_presets_len = (long)n; return 0; }
+long presets_read(char *t, size_t cap) { if (g_presets_len < 0) return -1; assert((size_t)g_presets_len <= cap); memcpy(t, g_presets, (size_t)g_presets_len); return g_presets_len; }
+void presets_set_aside(void) { g_presets_aside = 1; g_presets_len = -1; }
 static int g_mark;
 void menu_mark(int on) { g_mark = on; }
 void settings_set_aside(void) { g_aside = 1; g_file_len = -1; }
@@ -121,6 +128,43 @@ static void run(unsigned ms) { for (unsigned t = 0; t < ms; t += 100) { g_clock 
 static int is_own(int who) { for (int k = 0; k < CONTROL_COUNT; k++) if (val(who, k, 0) != own_of(who, k, 0) || val(who, k, 1) != own_of(who, k, 1)) return 0; return 1; }
 static void fresh(void) { g_file_len = -1; g_aside = 0; g_disk_full = 0; g_half_made = 0; game(); body_load(); assert(body_world_ready(BASE) && body_enter(BASE) == 0); }
 static void restart(void) { body_save_due(1); body_leave(); body_load(); assert(body_enter(BASE) == 0); }
+
+static void own_presets(void) {
+  const char *said;
+  fresh(); presets_load(); assert(!g_own_count[0] && !g_own_count[1]);
+  assert(presets_save(LUCIA, "Beach", &said) == 1 && strstr(said, "Move one")); assert(g_presets_len < 0);
+  body_set(LUCIA, BUTT, 60); body_set(LUCIA, BREAST, -35); body_set(JASON, 0, 20);
+  assert(presets_save(LUCIA, "  Beach day ", &said) == 0 && !strcmp(said, "Saved as Lucia's preset Beach day."));
+  assert(presets_save(JASON, "Beach day", &said) == 0 && g_own_count[0] == 1 && g_own_count[1] == 1);
+  int id = g_own[0][0].id, his = g_own[1][0].id;
+  assert(id >= PRESET_COUNT && id != his && !presets_find(1, id) && !presets_find(2, id) && !presets_find(-1, id));
+  body_reset(LUCIA); assert(body_preset(LUCIA, his) == -1 && body_preset(JASON, id) == -1 && body_preset(LUCIA, id) == 0);
+  assert(g_settings.set[0][BUTT].slider == 60 && g_settings.set[0][BREAST].slider == -35); run(5000); assert(!is_own(0)); body_reset(LUCIA); run(500); assert(is_own(0));
+  /* again after a restart */
+  presets_load(); assert(g_own_count[0] == 1 && !strcmp(g_own[0][0].name, "Beach day") && g_own[0][0].slider[BUTT] == 60 && g_own[1][0].slider[0] == 20); id = g_own[0][0].id;
+  /* names */
+  body_set(LUCIA, BUTT, 40);
+  assert(presets_save(LUCIA, "bombshell", &said) == 1 && presets_save(LUCIA, "   ", &said) == 1 && presets_save(LUCIA, "1234567890123456789012345", &said) == 1 && presets_save(LUCIA, "caf\xc3\xa9", &said) == 1 && presets_save(LUCIA, "a\tb", &said) == 1 && presets_save(2, "x", &said) == 1);
+  assert(presets_save(LUCIA, "BEACH DAY", &said) == 0 && g_own_count[0] == 1 && g_own[0][0].id == id && g_own[0][0].slider[BUTT] == 40 && strstr(said, "replaced"));
+  assert(presets_save(LUCIA, "", &said) == 0 && !strcmp(g_own[0][1].name, "My preset 1") && presets_save(LUCIA, "", &said) == 0 && !strcmp(g_own[0][2].name, "My preset 2"));
+  assert(presets_rename(LUCIA, id, "My preset 2", &said) == 1 && presets_rename(LUCIA, id, "Curvy", &said) == 1 && presets_rename(LUCIA, id, "", &said) == 1 && presets_rename(JASON, id, "x", &said) == 1);
+  assert(presets_rename(LUCIA, id, "Beach Day", &said) == 0 && presets_rename(LUCIA, id, "\"A\" <b> & \\", &said) == 0 && !strcmp(g_own[0][0].name, "\"A\" <b> & \\"));
+  /* full, and a disk that is full */
+  while (g_own_count[0] < OWN_MOST) assert(presets_save(LUCIA, "", &said) == 0);
+  assert(presets_save(LUCIA, "one more", &said) == 1 && g_own_count[0] == OWN_MOST);
+  { static OwnPreset was[WHO_COUNT][OWN_MOST]; int n = g_own_count[0]; id = g_own[0][3].id; assert(presets_forget(LUCIA, id, &said) == 0 && g_own_count[0] == n - 1 && !presets_find(0, id) && presets_forget(LUCIA, id, &said) == 1);
+    memcpy(was, g_own, sizeof(was)); g_disk_full = 1; body_set(LUCIA, BUTT, 10);
+    assert(presets_save(LUCIA, "no room", &said) == 1 && presets_save(LUCIA, "My preset 1", &said) == 1 && presets_rename(LUCIA, g_own[0][0].id, "z", &said) == 1 && presets_forget(LUCIA, g_own[0][0].id, &said) == 1);
+    assert(g_own_count[0] == n - 1 && !memcmp(was[0], g_own[0], sizeof(OwnPreset) * (size_t)(n - 1))); g_disk_full = 0; }
+  assert(presets_save(LUCIA, "", &said) == 0 && g_own[0][g_own_count[0] - 1].id > id);
+  /* damaged files: any cut, and noise */
+  static char whole[20000]; long len = g_presets_len; memcpy(whole, g_presets, (size_t)len);
+  for (long cut = 0; cut < len - 4; cut += 3) { memcpy(g_presets, whole, (size_t)len); g_presets_len = cut; g_presets_aside = 0; presets_load(); assert(g_presets_aside && !g_own_count[0] && !g_own_count[1]); }
+  srand(3);
+  for (int i = 0; i < 5000; i++) { memcpy(g_presets, whole, (size_t)len); g_presets_len = len; for (int j = 0; j < 2; j++) g_presets[rand() % len] = i % 2 ? (char)rand() : "\t\n 0-9"[rand() % 6]; presets_load();
+    for (int w = 0; w < 2; w++) { assert(g_own_count[w] <= OWN_MOST); for (int p = 0; p < g_own_count[w]; p++) { assert(g_own[w][p].name[0] && strlen(g_own[w][p].name) < OWN_NAME); for (int k = 0; k < CONTROL_COUNT; k++) assert(g_own[w][p].slider[k] >= -100 && g_own[w][p].slider[k] <= 150); } } }
+  g_presets_len = -1; presets_load();
+}
 
 int main(int argc, char **argv) {
   if (argc > 2) {
@@ -189,6 +233,7 @@ int main(int argc, char **argv) {
       for (int w = 0; w < 2; w++) for (int k = 0; k < CONTROL_COUNT; k++) { Setting *s = &g_settings.set[w][k]; assert(s->slider >= -100 && s->slider <= 150 && s->own_more >= -0.5f && s->own_more <= 1.5f && s->own_less >= -0.5f && s->own_less <= 1.5f); } } }
   /* the switch of the menu in the game is kept */
   fresh(); assert(!g_settings.menu); body_menu(1); restart(); assert(g_settings.menu && g_mark); body_menu(0); restart(); assert(!g_settings.menu && !g_mark && !strstr(g_file, "menu"));
+  own_presets();
   /* another version */
   fresh(); g_code[20] ^= 1; assert(body_enter(BASE) == -1);
   assert(!g_outside);

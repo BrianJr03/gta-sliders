@@ -6,8 +6,8 @@ ifdef PS5_PAYLOAD_SDK
 include $(PS5_PAYLOAD_SDK)/toolchain/prospero.mk
 endif
 WARN := -std=gnu17 -Wall -Wextra -Werror
-CORE := core/body.c core/web.c core/text.c build/page.c
-HEADERS := core/body.h core/controls.h core/platform.h core/text.h core/web.h
+CORE := core/body.c core/presets.c core/web.c core/text.c build/page.c
+HEADERS := core/body.h core/controls.h core/platform.h core/presets.h core/text.h core/web.h
 
 GTA\ Sliders.elf: $(CORE) $(HEADERS) ps5/main.c ps5/kmem.c
 	$(CC) $(WARN) -O2 -Icore -o "$@" $(CORE) ps5/main.c ps5/kmem.c -lkernel_sys

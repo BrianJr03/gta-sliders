@@ -34,7 +34,7 @@ int body_world_ready(uint64_t base);
 void body_tick(void);                       /* every now and then: looks, and writes what has to be written */
 
 int body_set(int who, int control, int percent);     /* 0 or -1 */
-int body_preset(int who, int preset);
+int body_preset(int who, int preset);       /* a built-in one, or the id of an own one */
 void body_reset(int who);
 void body_reapply(void);
 void body_show_own(void);
