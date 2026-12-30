@@ -33,7 +33,7 @@ Files on the PS5, still under the old name so that your sliders stay: `/data/bod
 
 ## Tested
 
-Confirmed on a PS5 (PPSA38500, 01.003.001, firmware 14.42), also together with other mods: the sliders, the presets, reapplying, the menu in the game, your own presets, and the characters for Lucia. The characters for Jason passed the tests on a computer.
+Confirmed on a PS5 (PPSA38500, 01.003.001, firmware 14.42), also together with other mods: the sliders, the presets, reapplying, the menu in the game, your own presets, and the characters for Lucia and Jason.
 
 ## New in 8
 
