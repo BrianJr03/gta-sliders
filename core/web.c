@@ -18,6 +18,7 @@
 
 #define REQUEST_CAP 4096
 #define BODY_CAP 65536
+#define MENU_MOST 56                        /* presets, of both together, in GTA Shortcuts 1.2 to 1.4 */
 #define REQUEST_MS 1500                     /* for a whole request: the sliders wait meanwhile */
 
 extern const char g_page[];
@@ -102,7 +103,8 @@ answer_controls(int s) {
   }
   text_add(g_body, cap, "],\"presets\":[");
   for (int k = 0; k < PRESET_COUNT; k++) {
-    text_add(g_body, cap, "%s{\"who\":%d,\"name\":\"%s\",\"about\":\"%s\",\"sliders\":[", k ? "," : "", PRESETS[k].who, PRESETS[k].name, PRESETS[k].about);
+    text_add(g_body, cap, "%s{\"who\":%d,\"person\":%d,\"name\":\"%s\",\"about\":\"%s\",\"sliders\":[", k ? "," : "", PRESETS[k].who, PRESETS[k].person, PRESETS[k].name,
+             PRESETS[k].about);
     for (int c = 0; c < CONTROL_COUNT; c++) {
       text_add(g_body, cap, "%s%d", c ? "," : "", PRESETS[k].slider[c]);
     }
@@ -135,8 +137,10 @@ answer_menu(int s, const WebState *state) {
   }
   /* Kinds of lines that GTA Shortcuts before 1.3 skips. */
   text_add(g_body, cap, "own-most\t%d\n", OWN_MOST);
+  int lines = PRESET_COUNT;
   for (int w = 0; w < WHO_COUNT; w++) {
-    for (int i = 0; i < g_own_count[w]; i++) {
+    /* The most GTA Shortcuts can take: with one more it would show no menu at all. The page has them all. */
+    for (int i = 0; i < g_own_count[w] && lines < MENU_MOST; i++, lines++) {
       text_add(g_body, cap, "own\t%d\t%d\t%s\t", w, g_own[w][i].id, g_own[w][i].name);
       for (int k = 0; k < CONTROL_COUNT; k++) {
         text_add(g_body, cap, "%s%d", k ? " " : "", g_own[w][i].slider[k]);
@@ -166,7 +170,7 @@ answer_state(int s, const WebState *state) {
            g_settings.on ? "true" : "false", g_settings.keep ? "true" : "false",
            g_settings.menu ? "true" : "false", g_menu_asked && clock_ms() - g_menu_asked < 10000 ? "true" : "false");
   add_string(g_body, cap, state->world ? body_text() : state->text);
-  text_add(g_body, cap, ",\"sliders\":[");
+  text_add(g_body, cap, ",\"plain\":[%d,%d],\"sliders\":[", g_settings.plain[LUCIA], g_settings.plain[JASON]);
   for (int w = 0; w < WHO_COUNT; w++) {
     for (int k = 0; k < CONTROL_COUNT; k++) {
       text_add(g_body, cap, "%s%d", k ? "," : w ? "],[" : "[", g_settings.set[w][k].slider);
@@ -181,7 +185,7 @@ answer_state(int s, const WebState *state) {
   text_add(g_body, cap, "]],\"own\":[");
   for (int w = 0, some = 0; w < WHO_COUNT; w++) {
     for (int i = 0; i < g_own_count[w]; i++, some = 1) {
-      text_add(g_body, cap, "%s{\"who\":%d,\"id\":%d,\"name\":", some ? "," : "", w, g_own[w][i].id);
+      text_add(g_body, cap, "%s{\"who\":%d,\"id\":%d,\"plain\":%d,\"name\":", some ? "," : "", w, g_own[w][i].id, g_own[w][i].plain);
       add_string(g_body, cap, g_own[w][i].name);
       text_add(g_body, cap, ",\"sliders\":[");
       for (int k = 0; k < CONTROL_COUNT; k++) {

@@ -107,7 +107,7 @@ function draw() {
     return b;
   }));
   $("preset").replaceChildren(make("option", "Presets for " + NAMES[who], {value: ""}),
-    ...[["Your presets", mine()], ["Built in", built()]].filter(([, some]) => some.length).map(([label, some]) => {
+    ...[["Your presets", mine()], ["Characters", built().filter(p => p.person)], ["Body types", built().filter(p => !p.person)]].filter(([, some]) => some.length).map(([label, some]) => {
       const part = make("optgroup", "", {label});
       part.append(...some.map(p => make("option", p.name, {value: p.id})));
       return part;
@@ -133,11 +133,11 @@ function draw() {
 }
 // The dropdown names the preset that the sliders are at. After a change by hand it is none.
 function name_preset() {
-  const same = p => p.sliders.every((v, k) => v === state.sliders[who][k]);
+  const same = p => !(p.person === 2 || p.plain) === !state.plain[who] && p.sliders.every((v, k) => v === state.sliders[who][k]);
   const own = mine().filter(same), at = own.find(p => p.id === chosen) || own[0] || built().find(same);
   const want = at ? String(at.id) : "";
   if ($("preset").value !== want) $("preset").value = want;   // not while it is open for nothing
-  $("about").textContent = !at ? "0% is the character's own body. Changes show in the game right away." : at.about || "Your own preset for " + NAMES[who] + ".";
+  $("about").textContent = !at ? (state.plain[who] ? "Changed from a character's build: 0% is an average body." : "0% is the character's own body.") + " Changes show in the game right away." : at.about || "Your own preset for " + NAMES[who] + ".";
   const id = own.length ? at.id : -1;
   if (id !== shown) { shown = id; sure(false); }
   $("rename").hidden = $("forget").hidden = id < 0;

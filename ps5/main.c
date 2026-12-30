@@ -33,7 +33,7 @@
 #include "text.h"
 #include "web.h"
 
-#define VERSION "6"
+#define VERSION "8"
 #define DIR "/data/body-sliders" /* the old name, so that nobody loses their sliders */
 #define LOG_PATH DIR "/log.txt"
 #define OLD_LOG_PATH DIR "/log-before.txt"

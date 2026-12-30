@@ -150,6 +150,7 @@ static void own_presets(void) {
   assert(presets_rename(LUCIA, id, "My preset 2", &said) == 1 && presets_rename(LUCIA, id, "Curvy", &said) == 1 && presets_rename(LUCIA, id, "", &said) == 1 && presets_rename(JASON, id, "x", &said) == 1);
   assert(presets_rename(LUCIA, id, "Beach Day", &said) == 0 && presets_rename(LUCIA, id, "\"A\" <b> & \\", &said) == 0 && !strcmp(g_own[0][0].name, "\"A\" <b> & \\"));
   /* full, and a disk that is full */
+  g_settings.plain[0] = 1; assert(presets_save(LUCIA, "", &said) == 0); g_settings.plain[0] = 0;
   while (g_own_count[0] < OWN_MOST) assert(presets_save(LUCIA, "", &said) == 0);
   assert(presets_save(LUCIA, "one more", &said) == 1 && g_own_count[0] == OWN_MOST);
   { static OwnPreset was[WHO_COUNT][OWN_MOST]; int n = g_own_count[0]; id = g_own[0][3].id; assert(presets_forget(LUCIA, id, &said) == 0 && g_own_count[0] == n - 1 && !presets_find(0, id) && presets_forget(LUCIA, id, &said) == 1);
@@ -164,6 +165,50 @@ static void own_presets(void) {
   for (int i = 0; i < 5000; i++) { memcpy(g_presets, whole, (size_t)len); g_presets_len = len; for (int j = 0; j < 2; j++) g_presets[rand() % len] = i % 2 ? (char)rand() : "\t\n 0-9"[rand() % 6]; presets_load();
     for (int w = 0; w < 2; w++) { assert(g_own_count[w] <= OWN_MOST); for (int p = 0; p < g_own_count[w]; p++) { assert(g_own[w][p].name[0] && strlen(g_own[w][p].name) < OWN_NAME); for (int k = 0; k < CONTROL_COUNT; k++) assert(g_own[w][p].slider[k] >= -100 && g_own[w][p].slider[k] <= 150); } } }
   g_presets_len = -1; presets_load();
+}
+
+static void is_build(int who, int p) {
+  for (int k = 0; k < CONTROL_COUNT; k++) {
+    float by = (float)PRESETS[p].slider[k] / 100.f;
+    if (k == CLEAVAGE) continue;
+    assert(val(who, k, 0) == (CONTROLS[k].less && by < 0 ? 0 : by) && (!CONTROLS[k].less || val(who, k, 1) == (by < 0 ? -by : 0)));
+  }
+}
+
+/* The builds of people come after the others, whose numbers stay, and every slider can be set to them. */
+static void people(void) {
+  int seen = 0, count[2] = {0, 0};
+  for (int p = 0; p < PRESET_COUNT; p++) {
+    assert(PRESETS[p].person == (p < 26 ? 0 : PRESETS[p].who + 1)); seen += PRESETS[p].person > 0; if (PRESETS[p].person) count[PRESETS[p].who]++;
+    assert(strlen(PRESETS[p].name) < OWN_NAME && !strpbrk(PRESETS[p].name, "\"\\\t") && !strpbrk(PRESETS[p].about, "\"\\\t"));
+    for (int k = 0; k < CONTROL_COUNT; k++) assert(PRESETS[p].slider[k] >= (CONTROLS[k].less ? -100 : -50) && PRESETS[p].slider[k] <= 150);
+    for (int q = 0; q < p; q++) assert(PRESETS[p].who != PRESETS[q].who || (strcmp(PRESETS[p].name, PRESETS[q].name) && memcmp(PRESETS[p].slider, PRESETS[q].slider, sizeof(PRESETS[p].slider))));
+  }
+  assert(seen == 12 && count[0] == 5 && count[1] == 7 && !strcmp(PRESETS[FULL_BUST].name, "Full Bust"));
+  /* their numbers are the values themselves, whatever the own body is; 0 is an average one, not the own one */
+  for (int w = 0; w < 2; w++) for (int p = 26; p < PRESET_COUNT; p++) {
+    if (PRESETS[p].who != w || PRESETS[p].person != 2) continue;
+    fresh(); g_ped = g_p[w].ped; run(4000); assert(body_preset(w, p) == 0); run(500); is_build(w, p);
+    make(w, 20); g_ped = g_p[w].ped; run(1000); is_build(w, p); restart(); run(1000); is_build(w, p);
+    body_show_own(); run(500); assert(is_own(w)); body_reapply(); run(4000); is_build(w, p);
+    /* one slider by hand: the rest stays that person's */
+    body_set(w, 0, 35); run(500); assert(fabsf(val(w, 0, 0) - 0.35f) < 1e-6f && val(w, 0, 1) == 0 && val(w, 8, 0) == (PRESETS[p].slider[8] > 0 ? (float)PRESETS[p].slider[8] / 100.f : 0));
+    /* a body type after it is on top of the own body again */
+    int type = w ? 25 : FULL_BUST; body_preset(w, type); run(500); assert(!g_settings.plain[w] && fabsf(val(w, 0, 0) - own_of(w, 0, 0) - (float)PRESETS[type].slider[0] / 100.f) < 1e-6f);
+    body_reset(w); run(500); assert(is_own(w)); body_preset(w, p); run(500); body_reset(w); run(500); body_save_due(1); assert(is_own(w) && !g_settings.plain[w] && !strstr(g_file, "plain"));
+  }
+  /* saved as an own preset it stays one of these */
+  const char *said; fresh(); g_presets_len = -1; presets_load(); run(4000); g_ped = g_p[1].ped; run(4000); body_preset(JASON, 31); body_set(JASON, 0, 35); assert(presets_save(JASON, "My Roxy", &said) == 0); body_preset(JASON, 14); assert(presets_save(JASON, "Other", &said) == 0);
+  presets_load(); assert(g_own_count[1] == 2 && g_own[1][0].plain && !g_own[1][1].plain); body_preset(JASON, g_own[1][0].id); run(500); assert(g_settings.plain[1] && fabsf(val(1, 0, 0) - 0.35f) < 1e-6f && val(1, 0, 1) == 0);
+  body_preset(JASON, g_own[1][1].id); assert(!g_settings.plain[1]); g_presets_len = -1; presets_load();
+}
+
+/* Roxy and Bae-Luxe are to be seen on Lucia: more than her own at the bust and the butt. */
+static void by_eye(void) {
+  for (int p = 26; p < 28; p++) {
+    fresh(); run(4000); assert(body_preset(LUCIA, p) == 0); run(500); assert(!g_settings.plain[0]);
+    assert(val(0, BREAST, 0) >= own_of(0, BREAST, 0) + 0.5f && val(0, BUTT, 0) >= own_of(0, BUTT, 0) + 0.45f); body_reset(LUCIA); run(500); assert(is_own(0));
+  }
 }
 
 int main(int argc, char **argv) {
@@ -233,7 +278,7 @@ int main(int argc, char **argv) {
       for (int w = 0; w < 2; w++) for (int k = 0; k < CONTROL_COUNT; k++) { Setting *s = &g_settings.set[w][k]; assert(s->slider >= -100 && s->slider <= 150 && s->own_more >= -0.5f && s->own_more <= 1.5f && s->own_less >= -0.5f && s->own_less <= 1.5f); } } }
   /* the switch of the menu in the game is kept */
   fresh(); assert(!g_settings.menu); body_menu(1); restart(); assert(g_settings.menu && g_mark); body_menu(0); restart(); assert(!g_settings.menu && !g_mark && !strstr(g_file, "menu"));
-  own_presets();
+  people(); by_eye(); own_presets();
   /* another version */
   fresh(); g_code[20] ^= 1; assert(body_enter(BASE) == -1);
   assert(!g_outside);

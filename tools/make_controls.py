@@ -1,4 +1,4 @@
-"""Kerosene's body_parts.h and the presets of its bodyshape.cpp -> core/controls.h. Reads text only."""
+"""Kerosene's body_parts.h and the presets of its bodyshape.cpp, and Leonida's body_numbers.h -> core/controls.h. Reads text only."""
 import re, sys
 src = sys.argv[1]
 parts = open(src + "/body_parts.h", encoding="utf-8").read()
@@ -9,7 +9,8 @@ assert len(c) == 36
 keys = [x[0] for x in c]
 out = '''/* Made by tools/make_controls.py from Kerosene (MIT, ACDevkit and the Kerosene contributors): the game's body controls,
  * which Kerosene has from the Modmee Character Editor (GPL-3.0), built on the research of KLVS and Z-ROX, with names from
- * SixNG by holdmysocks; Kerosene's body presets, without their body size, and more in their form. */
+ * SixNG by holdmysocks; Kerosene's body presets, without their body size, more in their form, and the
+ * builds of people in the game, from Leonida Enhanced Edition by lowbit. */
 #ifndef CONTROLS_H
 #define CONTROLS_H
 #include <stdint.h>
@@ -17,8 +18,9 @@ out = '''/* Made by tools/make_controls.py from Kerosene (MIT, ACDevkit and the 
 #define PRESET_COUNT %d
 /* less: 0 when the control has one input only. */
 typedef struct { const char *key, *name; int group; uint32_t more, less; } Control;
-/* who: 0 Lucia, 1 Jason. */
-typedef struct { int who; const char *name, *about; int16_t slider[CONTROL_COUNT]; } Preset;
+/* who: 0 Lucia, 1 Jason. person: the build of someone in the game, 1 by eye, 2 by the
+ * game's own numbers: those are not on top of the own body, 0 is an average one. */
+typedef struct { int who, person; const char *name, *about; int16_t slider[CONTROL_COUNT]; } Preset;
 static const char *const GROUPS[] = {"Chest", "Belly and waist", "Hips and butt", "Legs", "Arms and shoulders", "Back and neck"};
 static const Control CONTROLS[CONTROL_COUNT] = {
 '''
@@ -65,13 +67,58 @@ MACHO = [
     ("Beach Body", "Toned chest and arms with a flat stomach, not too big.", -35, 30,
      dict(chest_muscle=50, shoulder_muscle=55, biceps=55, belly_muscle=60, belly_fat=-55, love_handles=-50, breast_size=-15)),
 ]
+# The build of people in the game: the game's own numbers for them, as Leonida Enhanced Edition has them for its looks.
+# These are not on top of Lucia's or Jason's own body: 0 is an average one.
+PEOPLE = [
+    (1, "Cal", "The build of Cal Hampton."),
+    (1, "Brian", "The build of Brian Heder."),
+    (1, "Kent Paul", "The build of Kent Paul: average in everything."),
+    (1, "Raul", "The build of Raul Bautista."),
+    (1, "Donnie", "The build of Donnie, the pilot."),
+    (1, "Dre'Quan", "The build of Dre'Quan Priest."),
+    (1, "Boobie", "The build of Boobie Ike."),
+]
+# For Lucia by eye, on top of her own body. By the game's numbers there was next to nothing to see on her: her own breast
+# size is 70 where Roxy's is 50 and Bae-Luxe's 0, and her butt is close to theirs too.
+BY_EYE = [
+    ("Roxy", "Like Roxy of Real Dimez: full all over, with a big bust, wide hips and a big round butt.", 15, 0,
+     dict(breast_size=60, breast_height=-30, breast_round=15, hip_width=35, hip_fat=20, butt_size=50, butt_fat=35, butt_muscle=15, thigh_fat=35, belly_fat=15, love_handles=10, neck_fat=5)),
+    ("Bae-Luxe", "Like Bae-Luxe of Real Dimez: a full, high bust and a round butt with a small, toned waist.", -10, 15,
+     dict(breast_size=55, breast_height=10, breast_round=20, chest_fat=10, hip_width=30, hip_fat=0, butt_size=55, butt_fat=15, butt_muscle=35, thigh_fat=10, thigh_muscle=20, belly_fat=-45, belly_muscle=25, love_handles=-45)),
+    ("Mandy", "Like Mandy, Jason's neighbor: soft arms and waist, with a full bust and wide hips.", 25, -15,
+     dict(breast_size=45, breast_height=-35, breast_round=5, hip_width=35, hip_fat=30, butt_size=15, butt_fat=20, thigh_fat=30, belly_fat=20, love_handles=30, neck_fat=5)),
+    ("Vicki", "Like Vicki of the Delights: slim, with a full bust.", -15, -20,
+     dict(breast_size=50, breast_height=-25, breast_round=10, hip_width=5, butt_size=15, butt_fat=5, belly_fat=-20, love_handles=-15)),
+    ("Andrea", "Like Andrea of Raul's crew: lean, with light curves.", -35, -10,
+     dict(breast_size=-35, hip_width=0, butt_size=0, butt_fat=-45, thigh_fat=-40, belly_fat=-45, love_handles=-30)),
+]
+leonida = open(sys.argv[2], encoding="utf-8").read()
+channels = re.findall(r'X\(0x\w+, (0x\w+u), (0x\w+u)\)', leonida[:leonida.index("BODY_JASON(X)")])
+assert len(channels) == 34
+builds = {}
+for n, rest in re.findall(r'^    X\("([^"]+)", 1, 1, \d+, (.*?)\) ', leonida, re.M):
+    v = [int(x) for x in re.sub(r"BODY_\w+|0x\w+", "", re.sub(r"^BODY_HER,|^BODY_PLAIN,|^(0x\w+, ){4}", "", rest)).split(",") if x.strip()]
+    assert len(v) == 34, (n, len(v))
+    builds[n] = {more: x for (more, _), x in zip(channels, v)}
+less_of = dict(channels)
+UPPER_ARM = next(m for k, _, _, m, _, _ in c if k == "upper_arm_muscle")
+builds["Cal"][UPPER_ARM], builds["Donnie"][UPPER_ARM] = 10, 20      # which it left out for want of room
+for k, _, _, m, l, _ in c:
+    assert m not in less_of or l in ("0", less_of[m]), k
+def build(n):
+    row = [builds[n].get(m, 0) for _, _, _, m, _, _ in c]
+    assert all(x >= 0 or l != "0" for x, (_, _, _, _, l, _) in zip(row, c)), n
+    if not any(row):
+        row[keys.index("neck_fat")] = 1      # not to be seen, but not the same as no sliders at all
+    return row
 byname = {p[0]: p for p in ps}
 assert set(LUCIA) | set(JASON) == set(byname)
 def text(v):
     return "".join(f'{{"{a}", {b}.f}},' for a, b in v.items()).rstrip(",")[:-1]
 both = [(0, n, a, f, m, text(v)) for n, a, f, m, v in MORE]
 both = [(0, *byname[n]) for n in LUCIA[:1]] + both + [(0, *byname[n]) for n in LUCIA[1:]] + [(1, n, a, f, m, text(v)) for n, a, f, m, v in MACHO] + [(1, *byname[n]) for n in JASON]
-for who, n, about, fat, mus, vals in both:
+both = [(w, 0, *rest) for w, *rest in both] + [(0, 1, n, a, f, m, text(v)) for n, a, f, m, v in BY_EYE] + [(w, 2, n, a, 0, 0, "") for w, n, a in PEOPLE]
+for who, person, n, about, fat, mus, vals in both:
     assert who or not set(re.findall(r'"(\w+)"', vals)) - set(keys)
     v = {a: int(b) for a, b in re.findall(r'\{"(\w+)", (-?\d+)\.f\}?', vals + "}")}
     assert set(v) <= set(keys) and len(v) == vals.count('"') // 2
@@ -79,6 +126,7 @@ for who, n, about, fat, mus, vals in both:
     for k, _, _, _, less, kind in c:
         x = v.get(k, int(fat) if kind == "1" else int(mus) if kind == "2" else 0)
         row.append(max(-100 if less != "0" else -50, min(150, x)))
-    out += f'    {{{who}, "{RENAME.get(n, n)}", "{ABOUT.get(n, about)}",\n     {{{", ".join(map(str, row))}}}}},\n'
+    row = build(n) if person == 2 else row
+    out += f'    {{{who}, {person}, "{RENAME.get(n, n)}", "{ABOUT.get(n, about)}",\n     {{{", ".join(map(str, row))}}}}},\n'
 out += "};\n#endif\n"
-open(sys.argv[2], "w").write(out % (36, len(both)))
+open(sys.argv[3], "w").write(out % (36, len(both)))

@@ -18,6 +18,7 @@ typedef struct {
   int on;                                   /* 0: the own bodies are shown, the sliders are kept */
   int keep;                                 /* apply again by itself: after a load, a switch, a scene */
   int menu;                                 /* the menu in the game, which GTA Shortcuts draws, may be opened */
+  int plain[WHO_COUNT];                     /* the sliders are not on top of the own body: 0 is an average one */
   Setting set[WHO_COUNT][CONTROL_COUNT];
 } Settings;
 

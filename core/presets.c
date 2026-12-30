@@ -75,7 +75,7 @@ write_all(void) {
       for (int k = 0; k < CONTROL_COUNT; k++) {
         text_add(text, sizeof(text), "%s%d", k ? " " : "", g_own[w][i].slider[k]);
       }
-      text_add(text, sizeof(text), "\n");
+      text_add(text, sizeof(text), g_own[w][i].plain ? "\tplain\n" : "\n");   /* which versions before 7 don't know */
     }
   }
   text_add(text, sizeof(text), "end\n");
@@ -90,6 +90,13 @@ load_line(char *line) {
   }
   int who = line[0] - '0';
   *numbers++ = 0;
+  char *plain = strchr(numbers, '\t');
+  if (plain && strcmp(plain, "\tplain") != 0) {
+    return -1;
+  }
+  if (plain) {
+    *plain = 0;
+  }
   if (g_own_count[who] >= OWN_MOST) {
     return -1;
   }
@@ -105,6 +112,7 @@ load_line(char *line) {
     p->slider[k] = (int16_t)v;
     numbers = end + 1;
   }
+  p->plain = plain != NULL;
   p->id = g_next_id++;
   g_own_count[who]++;
   return 0;
@@ -201,6 +209,7 @@ presets_save(int who, const char *name, const char **said) {
     p->id = g_next_id++;
   }
   text_set(p->name, sizeof(p->name), "%s", clean);
+  p->plain = g_settings.plain[who];
   for (int k = 0; k < CONTROL_COUNT; k++) {
     p->slider[k] = g_settings.set[who][k].slider;
   }

@@ -9,6 +9,7 @@
 typedef struct {
   int id;                                   /* past the built-in ones, and never used twice while the program runs */
   char name[OWN_NAME];
+  int plain;                                /* as in Settings */
   int16_t slider[CONTROL_COUNT];
 } OwnPreset;
 

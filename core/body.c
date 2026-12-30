@@ -222,6 +222,9 @@ save(void) {
     text_add(text, sizeof(text), "menu 1\n");    /* only when it is on: versions before 4 don't know it */
   }
   for (int w = 0; w < WHO_COUNT; w++) {
+    if (g_settings.plain[w]) {
+      text_add(text, sizeof(text), "plain %d\n", w);      /* the same: versions before 7 don't */
+    }
     for (int k = 0; k < CONTROL_COUNT; k++) {
       const Setting *s = &g_settings.set[w][k];
       text_add(text, sizeof(text), "%s %s %d %d %d %.9g %.9g\n", WHO_KEYS[w], CONTROLS[k].key, s->slider, s->have, s->held,
@@ -269,6 +272,10 @@ load_line(const char *line, Settings *to) {
   }
   if (sscanf(line, "menu %d", &v) == 1) {
     to->menu = v != 0;
+    return 0;
+  }
+  if (sscanf(line, "plain %d", &v) == 1 && v >= 0 && v < WHO_COUNT) {
+    to->plain[v] = 1;
     return 0;
   }
   if (sscanf(line, "%15s %31s %d %d %d %f %f", who, key, &slider, &have, &held, &more, &less) != 7 ||
@@ -329,10 +336,22 @@ inside(float v) {
   return v < LEAST ? LEAST : v > MOST ? MOST : v;
 }
 
-/* What the slider makes of the own values: more and less are apart in the game, but for controls with one input. */
+/* Does this control get a value of ours? With a build of someone else all do. */
+static int
+used(int who, int control) {
+  return g_settings.plain[who] || g_settings.set[who][control].slider;
+}
+
+/* What the slider makes of the own values, or, for a build of someone else, the value it stands for: more and less are apart in the game, but for controls with one input. */
 static void
-wanted(const Setting *s, int pair, float *more, float *less) {
+wanted(int who, int control, int pair, float *more, float *less) {
+  const Setting *s = &g_settings.set[who][control];
   float by = (float)s->slider / 100.f, up = by > 0 ? by : 0, down = by < 0 ? -by : 0;
+  if (g_settings.plain[who]) {
+    *more = inside(pair ? up : by);
+    *less = pair ? inside(down) : s->own_less;
+    return;
+  }
   *more = inside(s->own_more + (pair ? up : by));
   *less = pair ? inside(s->own_less + down) : s->own_less;
 }
@@ -379,7 +398,7 @@ static int
 take_own(Setting set[CONTROL_COUNT]) {
   int fresh = 0;
   for (int k = 0; k < CONTROL_COUNT; k++) {
-    fresh |= set[k].slider && !set[k].held && g_places[k].more;
+    fresh |= used(g_who, k) && !set[k].held && g_places[k].more;
   }
   if (!fresh) {
     return 1;
@@ -391,7 +410,7 @@ take_own(Setting set[CONTROL_COUNT]) {
   memcpy(before, set, sizeof(before));
   for (int k = 0; k < CONTROL_COUNT; k++) {
     float more = 0, less = 0;
-    if (!set[k].slider || set[k].held || !g_places[k].more) {
+    if (!used(g_who, k) || set[k].held || !g_places[k].more) {
       continue;
     }
     if (value_at(g_places[k].more, &more) != 0 || (g_places[k].less && value_at(g_places[k].less, &less) != 0)) {
@@ -425,12 +444,12 @@ apply(int change) {
     Setting *s = &set[k];
     const Place *p = &g_places[k];
     float more = s->own_more, less = s->own_less;
-    int own = !g_settings.on || !s->slider;
+    int own = !g_settings.on || !used(g_who, k);
     if (!s->held || !p->more || (!own && !change)) {
       continue;
     }
     if (!own) {
-      wanted(s, p->less != 0, &more, &less);
+      wanted(g_who, k, p->less != 0, &more, &less);
     }
     int a = put(p->more, more), b = p->less ? put(p->less, less) : 0;
     written += own ? 0 : (a > 0) + (b > 0);
@@ -460,13 +479,13 @@ differs(void) {
   for (int k = 0; k < CONTROL_COUNT; k++) {
     const Setting *s = &g_settings.set[g_who][k];
     float more, less, v;
-    if (!s->slider || !g_places[k].more) {
+    if (!used(g_who, k) || !g_places[k].more) {
       continue;
     }
     if (!s->held) {
       return 1;
     }
-    wanted(s, g_places[k].less != 0, &more, &less);
+    wanted(g_who, k, g_places[k].less != 0, &more, &less);
     if (value_at(g_places[k].more, &v) != 0 || bits(v) != bits(more) ||
         (g_places[k].less && (value_at(g_places[k].less, &v) != 0 || bits(v) != bits(less)))) {
       return 1;
@@ -478,7 +497,7 @@ differs(void) {
 static int
 any_slider(void) {
   for (int k = 0; k < CONTROL_COUNT; k++) {
-    if (g_settings.set[g_who][k].slider) {
+    if (used(g_who, k)) {
       return 1;
     }
   }
@@ -623,6 +642,7 @@ body_preset(int who, int preset) {
   for (int k = 0; k < CONTROL_COUNT; k++) {
     g_settings.set[who][k].slider = own ? own->slider[k] : PRESETS[preset].slider[k];
   }
+  g_settings.plain[who] = own ? own->plain : PRESETS[preset].person == 2;
   use(who);
   return 0;
 }
@@ -630,6 +650,7 @@ body_preset(int who, int preset) {
 void
 body_reset(int who) {
   if (known(who)) {
+    g_settings.plain[who] = 0;
     for (int k = 0; k < CONTROL_COUNT; k++) {
       g_settings.set[who][k].slider = 0;
     }
